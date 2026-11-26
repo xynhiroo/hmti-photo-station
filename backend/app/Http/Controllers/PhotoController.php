@@ -3,11 +3,29 @@
 namespace App\Http\Controllers;
 
 use App\Models\Photo;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class PhotoController extends Controller
 {
+    private function resolveOperatorUserId(Request $request): int
+    {
+        if ($request->user()) {
+            return $request->user()->id;
+        }
+
+        $operator = User::firstOrCreate(
+            ['email' => 'operator@hmtifair.local'],
+            [
+                'name' => 'HMTI Fair Booth',
+                'password' => bcrypt(Str::random(32)),
+            ]
+        );
+
+        return $operator->id;
+    }
+
     public function index(Request $request)
     {
         $photos = Photo::orderBy('created_at', 'desc')->get();
@@ -49,7 +67,7 @@ class PhotoController extends Controller
 
         $shareToken = Str::random(32);
 
-        $userId = $request->user() ? $request->user()->id : 1;
+        $userId = $this->resolveOperatorUserId($request);
 
         $photo = Photo::create([
             'user_id' => $userId,
@@ -167,7 +185,7 @@ class PhotoController extends Controller
         \Storage::disk('public')->put($filePath, $imageData);
 
         $shareToken = Str::random(32);
-        $userId = $request->user() ? $request->user()->id : 1;
+        $userId = $this->resolveOperatorUserId($request);
 
         $photo = Photo::create([
             'user_id' => $userId,
