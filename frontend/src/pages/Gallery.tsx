@@ -1,13 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../context/AuthContext';
-import { Share2, Download, Copy, Check, Image as ImageIcon, Trash2, X, Camera } from 'lucide-react';
+import { Share2, Download, Copy, Check, Image as ImageIcon, Trash2, X, Printer } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 
 interface Photo {
   id: string;
   image_url: string;
-  filters_used: string[];
   share_token: string | null;
   created_at: string;
 }
@@ -94,14 +93,14 @@ const Gallery = () => {
         </div>
         <h2 className="text-2xl font-bold mb-2 text-white font-serif">Belum Ada Foto Tersimpan</h2>
         <p className="text-slate-400 mb-6 text-sm">
-          Ayo mulai sesi foto pertamamu di studio photobooth HMTI Fair!
+          Belum ada foto yang tersimpan. Mulai sesi cetak dari Meja Operator.
         </p>
         <Link 
           to="/booth" 
           className="btn-tactile inline-flex items-center gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 px-6 py-3 rounded-full text-xs font-bold shadow-md"
         >
-          <Camera className="w-4 h-4 text-slate-950" />
-          <span>Buka Studio Booth</span>
+          <Printer className="w-4 h-4 text-slate-950" />
+          <span>Buka Meja Operator</span>
         </Link>
       </div>
     );
@@ -114,10 +113,10 @@ const Gallery = () => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 pb-4 border-b border-white/[0.08]">
         <div>
           <span className="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">
-            Arsip Booth Resmi
+            Arsip Cetak Operator
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold text-white font-serif mt-0.5">
-            Galeri Hasil Foto
+            Galeri Hasil Print
           </h1>
         </div>
         <div className="text-xs text-slate-400 font-medium">
@@ -126,10 +125,10 @@ const Gallery = () => {
       </div>
       
       {/* Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
         {photos.map((photo) => (
           <div key={photo.id} className="surface-card rounded-2xl overflow-hidden border border-white/10 group flex flex-col justify-between">
-            <div className="relative aspect-[3/4] overflow-hidden bg-black/40">
+            <div className="relative aspect-[3/2] overflow-hidden bg-black/40">
               <img 
                 src={photo.image_url} 
                 alt={`Capture ${photo.id}`} 
