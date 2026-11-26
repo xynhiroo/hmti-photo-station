@@ -1,0 +1,11 @@
+node_modules/
+backend/vendor/
+frontend/node_modules/
+backend/.env
+frontend/.env
+*.log
+*.ai
+*.part
+.DS_Store
+.agents/
+skills-lock.json
