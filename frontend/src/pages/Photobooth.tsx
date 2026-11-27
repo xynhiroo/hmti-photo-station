@@ -520,7 +520,7 @@ const Photobooth = () => {
               <div className="py-10 text-center text-xs text-slate-400 space-y-1">
                 <p className="font-medium text-slate-300">Belum ada foto masuk.</p>
                 <p>
-                  Arahkan software tethering DSLR ke{' '}
+                  Arahkan <strong>Sony Imaging Edge (Remote)</strong> / software tethering ke{' '}
                   <code className="text-amber-300 bg-slate-900 px-1.5 py-0.5 rounded">
                     {watchFolderPath}
                   </code>{' '}

@@ -1,7 +1,7 @@
 # 📸 HMTI Photo Station — Operator Workstation (DSLR + 4R Print)
 
 > **Sistem Cetak Instan & Pengelola Frame Photobooth HMTI Fair 2026**  
-> **Alur Lapangan:** Kamera DSLR/Mirrorless (Kabel Tethering) ➔ Laptop Operator ➔ Frame 4R Landscape ➔ Printer + QR Code  
+> **Alur Lapangan:** Kamera Sony a6400 (Kabel Micro-USB Tethering) ➔ Laptop Operator ➔ Frame 4R Landscape ➔ Printer + QR Code + Monitor Display  
 > **Lokasi Acara:** Pollux Mall Batam Center (28–29 November 2026)
 
 *(Catatan: Untuk versi Self-Service Webcam Kiosk, lihat repo terpisah `photobooth-ietecs`.)*
@@ -10,7 +10,8 @@
 
 ## 🌟 Fitur Utama Operator
 
-- **Watch-Folder Otomatis (`C:\Photobooth_Incoming`):** Backend membaca foto terbaru dari software tethering kamera (*Canon EOS Utility / Nikon / Fujifilm / DigiCamControl*) secara otomatis setiap 2 detik.
+- **Watch-Folder Otomatis (`C:\Photobooth_Incoming`):** Backend membaca foto terbaru dari software tethering kamera (**Sony Imaging Edge Desktop - Remote** / *Canon EOS Utility / Nikon NX Tether*) secara otomatis setiap 2 detik.
+- **Display Pengunjung (`/display`):** Halaman slideshow full-screen auto-refresh untuk monitor eksternal (Extended Display) yang menghadap pengunjung.
 - **Cadangan Drag & Drop Instan:** Operator bisa menarik file foto langsung dari File Explorer ke layar jika tethering tidak aktif.
 - **Frame 4R Landscape 3:2 (1800 × 1200 px @ 300 DPI):** Dirancang khusus agar foto rame-rame (*group photo*) dan frame fisik di booth tetap utuh tanpa terpotong di kiri/kanan.
 - **Silent Print Bridge (`C:\Photobooth_PrintQueue`):** Mengirim hasil akhir ke printer foto default Windows melalui `print_bridge.py` tanpa dialog popup browser.
@@ -47,4 +48,4 @@ npm install
 npm run dev
 ```
 
-Buka `http://localhost:5173/booth` di Google Chrome, lalu arahkan software tethering DSLR agar menyimpan foto ke `C:\Photobooth_Incoming`.
+Buka `http://localhost:5173/booth` di Google Chrome (untuk monitor pengunjung buka `http://localhost:5173/display`), lalu set kamera **Sony a6400** ke mode `USB Connection: PC Remote` dan arahkan **Sony Imaging Edge Desktop (Remote)** agar menyimpan foto ke `C:\Photobooth_Incoming`.
