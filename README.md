@@ -48,4 +48,11 @@ npm install
 npm run dev
 ```
 
+### 4. Auto-Sync Foto Mentah ke Google Drive (Opsional, untuk "Foto Bersama")
+```bash
+cd backend
+php artisan drive:auto-sync
+```
+*(Otomatis mengupload semua foto mentah dari `C:\Photobooth_Incoming` ke folder `HMTI Fair Station/Foto Bersama Day 1` atau `Day 2` berdasarkan tanggal, sedangkan foto ber-frame + mentah per grup tetap masuk ke `HMTI Fair Station/Foto Frame/HMTI_Fair_xxxx`.)*
+
 Buka `http://localhost:5173/booth` di Google Chrome (untuk monitor pengunjung buka `http://localhost:5173/display`), lalu set kamera **Sony a6400** ke mode `USB Connection: PC Remote` dan arahkan **Sony Imaging Edge Desktop (Remote)** agar menyimpan foto ke `C:\Photobooth_Incoming`.

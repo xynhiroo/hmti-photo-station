@@ -9,11 +9,13 @@ class GoogleDriveService
 {
     private string $tokenPath;
     private string $counterPath;
+    private string $foldersPath;
 
     public function __construct()
     {
         $this->tokenPath = storage_path('app/google_drive_tokens.json');
         $this->counterPath = storage_path('app/drive_session_counter.txt');
+        $this->foldersPath = storage_path('app/google_drive_folders.json');
     }
 
     public function isConfigured(): bool
@@ -92,6 +94,92 @@ class GoogleDriveService
         if (file_exists($this->tokenPath)) {
             @unlink($this->tokenPath);
         }
+        if (file_exists($this->foldersPath)) {
+            @unlink($this->foldersPath);
+        }
+    }
+
+    public function resolveEventDay(?int $override = null): int
+    {
+        if ($override === 1 || $override === 2) {
+            return $override;
+        }
+        return date('Y-m-d') >= '2026-11-29' ? 2 : 1;
+    }
+
+    public function ensureFolderStructure(): array
+    {
+        $cached = $this->readJsonFile($this->foldersPath);
+        if (
+            !empty($cached['root_id']) &&
+            !empty($cached['day1_id']) &&
+            !empty($cached['day2_id']) &&
+            !empty($cached['frame_root_id'])
+        ) {
+            return $cached;
+        }
+
+        $accessToken = $this->getValidAccessToken();
+        $configuredRoot = config('services.google_drive.root_folder_id');
+        $rootId = !empty($configuredRoot)
+            ? $configuredRoot
+            : ($cached['root_id'] ?? $this->createFolder($accessToken, 'HMTI Fair Station'));
+
+        $day1Id = $cached['day1_id'] ?? $this->createFolder($accessToken, 'Foto Bersama Day 1', $rootId, true);
+        $day2Id = $cached['day2_id'] ?? $this->createFolder($accessToken, 'Foto Bersama Day 2', $rootId, true);
+        $frameRootId = $cached['frame_root_id'] ?? $this->createFolder($accessToken, 'Foto Frame', $rootId, false);
+
+        $structure = [
+            'root_id' => $rootId,
+            'day1_id' => $day1Id,
+            'day2_id' => $day2Id,
+            'frame_root_id' => $frameRootId,
+        ];
+
+        $this->writeJsonFile($this->foldersPath, $structure);
+        return $structure;
+    }
+
+    public function getSharedFolderUrl(?int $day = null): ?string
+    {
+        if (!$this->isConnected()) {
+            return null;
+        }
+        $structure = $this->ensureFolderStructure();
+        $resolvedDay = $this->resolveEventDay($day);
+        $folderId = $resolvedDay === 2 ? $structure['day2_id'] : $structure['day1_id'];
+        return "https://drive.google.com/drive/folders/{$folderId}";
+    }
+
+    public function uploadRawToSharedFolder(string $filePath, ?int $day = null): array
+    {
+        if (!file_exists($filePath)) {
+            throw new RuntimeException("File tidak ditemukan: {$filePath}");
+        }
+
+        $bytes = @file_get_contents($filePath);
+        if ($bytes === false) {
+            throw new RuntimeException("Gagal membaca file: {$filePath}");
+        }
+
+        $accessToken = $this->getValidAccessToken();
+        $structure = $this->ensureFolderStructure();
+        $resolvedDay = $this->resolveEventDay($day);
+        $targetFolderId = $resolvedDay === 2 ? $structure['day2_id'] : $structure['day1_id'];
+        $folderLabel = $resolvedDay === 2 ? 'Foto Bersama Day 2' : 'Foto Bersama Day 1';
+
+        $fileName = basename($filePath);
+        $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        $mimeType = $ext === 'png' ? 'image/png' : 'image/jpeg';
+
+        $this->uploadBinaryFile($accessToken, $targetFolderId, $fileName, $mimeType, $bytes);
+
+        return [
+            'file_name' => $fileName,
+            'day' => $resolvedDay,
+            'folder_name' => $folderLabel,
+            'folder_url' => "https://drive.google.com/drive/folders/{$targetFolderId}",
+        ];
     }
 
     public function peekNextSessionName(): string
@@ -110,38 +198,12 @@ class GoogleDriveService
     public function uploadSession(string $framedBytes, string $framedExtension, array $rawFilePaths = []): array
     {
         $accessToken = $this->getValidAccessToken();
+        $structure = $this->ensureFolderStructure();
         $sessionNumber = $this->reserveNextSessionNumber();
         $sessionName = $this->formatSessionName($sessionNumber);
 
-        // 1. Create folder HMTI_Fair_xxxx
-        $folderPayload = [
-            'name' => $sessionName,
-            'mimeType' => 'application/vnd.google-apps.folder',
-        ];
-        $rootFolderId = config('services.google_drive.root_folder_id');
-        if (!empty($rootFolderId)) {
-            $folderPayload['parents'] = [$rootFolderId];
-        }
-
-        $folderRes = Http::withToken($accessToken)
-            ->post('https://www.googleapis.com/drive/v3/files?fields=id,name', $folderPayload);
-
-        if (!$folderRes->successful()) {
-            throw new RuntimeException('Gagal membuat folder di Google Drive: ' . $folderRes->body());
-        }
-
-        $folderId = $folderRes->json('id');
-
-        // 2. Make folder viewable by anyone with the link
-        $permRes = Http::withToken($accessToken)
-            ->post("https://www.googleapis.com/drive/v3/files/{$folderId}/permissions", [
-                'role' => 'reader',
-                'type' => 'anyone',
-            ]);
-
-        if (!$permRes->successful()) {
-            throw new RuntimeException('Gagal membuka akses publik folder Drive: ' . $permRes->body());
-        }
+        // 1. Create folder HMTI_Fair_xxxx inside "Foto Frame"
+        $folderId = $this->createFolder($accessToken, $sessionName, $structure['frame_root_id'], true);
 
         $uploadedFiles = [];
 
@@ -276,21 +338,65 @@ class GoogleDriveService
         return 'HMTI_Fair_' . str_pad((string) $number, 4, '0', STR_PAD_LEFT);
     }
 
+    private function createFolder(string $accessToken, string $name, ?string $parentId = null, bool $makePublic = false): string
+    {
+        $payload = [
+            'name' => $name,
+            'mimeType' => 'application/vnd.google-apps.folder',
+        ];
+        if (!empty($parentId)) {
+            $payload['parents'] = [$parentId];
+        }
+
+        $folderRes = Http::withToken($accessToken)
+            ->post('https://www.googleapis.com/drive/v3/files?fields=id,name', $payload);
+
+        if (!$folderRes->successful()) {
+            throw new RuntimeException("Gagal membuat folder {$name} di Google Drive: " . $folderRes->body());
+        }
+
+        $folderId = $folderRes->json('id');
+
+        if ($makePublic) {
+            $permRes = Http::withToken($accessToken)
+                ->post("https://www.googleapis.com/drive/v3/files/{$folderId}/permissions", [
+                    'role' => 'reader',
+                    'type' => 'anyone',
+                ]);
+
+            if (!$permRes->successful()) {
+                throw new RuntimeException("Gagal membuka akses publik folder {$name}: " . $permRes->body());
+            }
+        }
+
+        return $folderId;
+    }
+
     private function readTokens(): array
     {
-        if (!file_exists($this->tokenPath)) {
-            return [];
-        }
-        $decoded = json_decode((string) @file_get_contents($this->tokenPath), true);
-        return is_array($decoded) ? $decoded : [];
+        return $this->readJsonFile($this->tokenPath);
     }
 
     private function writeTokens(array $tokens): void
     {
-        $dir = dirname($this->tokenPath);
+        $this->writeJsonFile($this->tokenPath, $tokens);
+    }
+
+    private function readJsonFile(string $path): array
+    {
+        if (!file_exists($path)) {
+            return [];
+        }
+        $decoded = json_decode((string) @file_get_contents($path), true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    private function writeJsonFile(string $path, array $data): void
+    {
+        $dir = dirname($path);
         if (!is_dir($dir)) {
             @mkdir($dir, 0777, true);
         }
-        file_put_contents($this->tokenPath, json_encode($tokens, JSON_PRETTY_PRINT));
+        file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT));
     }
 }

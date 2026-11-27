@@ -12,11 +12,25 @@ class GoogleDriveController extends Controller
 
     public function status()
     {
+        $connected = $this->drive->isConnected();
+        $sharedDay = $this->drive->resolveEventDay();
+        $sharedFolderUrl = null;
+
+        if ($connected) {
+            try {
+                $sharedFolderUrl = $this->drive->getSharedFolderUrl($sharedDay);
+            } catch (Throwable) {
+                $sharedFolderUrl = null;
+            }
+        }
+
         return response()->json([
             'configured' => $this->drive->isConfigured(),
-            'connected' => $this->drive->isConnected(),
+            'connected' => $connected,
             'email' => $this->drive->getConnectedEmail(),
             'next_session' => $this->drive->peekNextSessionName(),
+            'shared_day' => $sharedDay,
+            'shared_folder_url' => $sharedFolderUrl,
         ]);
     }
 

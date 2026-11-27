@@ -46,6 +46,8 @@ interface DriveStatus {
   connected: boolean;
   email: string | null;
   next_session: string;
+  shared_day?: number;
+  shared_folder_url?: string | null;
 }
 
 const Photobooth = () => {
@@ -85,7 +87,10 @@ const Photobooth = () => {
     connected: false,
     email: null,
     next_session: 'HMTI_Fair_0001',
+    shared_day: 1,
+    shared_folder_url: null,
   });
+  const [copiedSharedLink, setCopiedSharedLink] = useState(false);
 
   const fetchDriveStatus = useCallback(async () => {
     try {
@@ -344,13 +349,39 @@ const Photobooth = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           {driveStatus.connected ? (
-            <span
-              className="px-3 py-2 rounded-xl bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
-              title={`Terhubung ke ${driveStatus.email || 'Google Drive'}`}
-            >
-              <Cloud className="w-3.5 h-3.5" />
-              <span>Drive: {driveStatus.next_session}</span>
-            </span>
+            <>
+              <span
+                className="px-3 py-2 rounded-xl bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+                title={`Terhubung ke ${driveStatus.email || 'Google Drive'}`}
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                <span>Drive: {driveStatus.next_session}</span>
+              </span>
+
+              {driveStatus.shared_folder_url && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(driveStatus.shared_folder_url || '');
+                    setCopiedSharedLink(true);
+                    setTimeout(() => setCopiedSharedLink(false), 2500);
+                  }}
+                  className="btn-tactile px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-400/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  title="Salin link Google Drive Foto Bersama (mentah) untuk dibagikan ke grup WA"
+                >
+                  {copiedSharedLink ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {copiedSharedLink
+                      ? 'Link Foto Bersama Disalin!'
+                      : `Link Foto Bersama Day ${driveStatus.shared_day || 1}`}
+                  </span>
+                </button>
+              )}
+            </>
           ) : driveStatus.configured ? (
             <button
               type="button"
