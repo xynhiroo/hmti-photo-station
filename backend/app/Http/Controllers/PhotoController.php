@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Photo;
 use App\Models\User;
+use App\Services\GoogleDriveService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Throwable;
 
 class PhotoController extends Controller
 {
@@ -127,12 +129,14 @@ class PhotoController extends Controller
         ]);
     }
 
-    public function queuePrint(Request $request)
+    public function queuePrint(Request $request, GoogleDriveService $driveService)
     {
         $request->validate([
             'image' => 'required|string',
             'copies' => 'nullable|integer|min:1|max:5',
-            'filters' => 'nullable|array'
+            'filters' => 'nullable|array',
+            'raw_files' => 'nullable|array',
+            'raw_files.*' => 'string',
         ]);
 
         $base64Image = $request->input('image');
@@ -195,14 +199,41 @@ class PhotoController extends Controller
             'share_token' => $shareToken,
         ]);
 
+        // 4. Auto-upload framed + raw photos to Google Drive (HMTI_Fair_xxxx) if connected
+        $driveUrl = null;
+        $sessionName = null;
+        $driveError = null;
+
+        if ($driveService->isConnected()) {
+            try {
+                $incomingDir = 'C:\\Photobooth_Incoming';
+                $rawPaths = [];
+                foreach ($request->input('raw_files', []) as $rawName) {
+                    $safeRaw = basename((string) $rawName);
+                    $candidate = $incomingDir . DIRECTORY_SEPARATOR . $safeRaw;
+                    if (file_exists($candidate)) {
+                        $rawPaths[] = $candidate;
+                    }
+                }
+
+                $driveResult = $driveService->uploadSession($imageData, $type, $rawPaths);
+                $driveUrl = $driveResult['drive_url'];
+                $sessionName = $driveResult['session_name'];
+            } catch (Throwable $e) {
+                $driveError = $e->getMessage();
+            }
+        }
+
         return response()->json([
             'success' => true,
-            'message' => 'Foto dikirim ke antrean cetak (' . $copies . ' lembar) dan siap di-scan!',
+            'message' => 'Foto dikirim ke antrean cetak (' . $copies . ' lembar)!',
             'photo' => $photo,
             'copies' => $copies,
             'file_name' => $fileName,
             'share_token' => $shareToken,
-            'share_url' => url('/share/' . $shareToken),
+            'drive_url' => $driveUrl,
+            'session_name' => $sessionName,
+            'drive_error' => $driveError,
         ], 201);
     }
 

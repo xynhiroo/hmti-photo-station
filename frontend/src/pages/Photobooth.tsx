@@ -19,6 +19,7 @@ import {
   Sparkles,
   Share2,
   Trash2,
+  Cloud,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TemplateRenderer, TEMPLATES } from '../components/TemplateRenderer';
@@ -33,10 +34,18 @@ interface IncomingFile {
 
 interface SavedShareData {
   photoId: number | string;
-  shareToken: string;
-  shareUrl: string;
+  driveUrl: string | null;
+  sessionName: string | null;
+  driveError: string | null;
   imageUrl: string;
   copies: number;
+}
+
+interface DriveStatus {
+  configured: boolean;
+  connected: boolean;
+  email: string | null;
+  next_session: string;
 }
 
 const Photobooth = () => {
@@ -67,10 +76,31 @@ const Photobooth = () => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // QR Code & Modular Drive Override State
+  // QR Code & Google Drive Auto-Upload State
   const [savedShareData, setSavedShareData] = useState<SavedShareData | null>(null);
   const [driveOverrideUrl, setDriveOverrideUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [driveStatus, setDriveStatus] = useState<DriveStatus>({
+    configured: false,
+    connected: false,
+    email: null,
+    next_session: 'HMTI_Fair_0001',
+  });
+
+  const fetchDriveStatus = useCallback(async () => {
+    try {
+      const res = await api.get('/drive/status');
+      if (res.data) setDriveStatus(res.data);
+    } catch {
+      // silent if backend offline
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDriveStatus();
+    window.addEventListener('focus', fetchDriveStatus);
+    return () => window.removeEventListener('focus', fetchDriveStatus);
+  }, [fetchDriveStatus]);
 
   const templateRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -229,26 +259,29 @@ const Photobooth = () => {
       const compositeImage = await generateFinalImage();
       if (!compositeImage) throw new Error('Gagal merender kanvas 300 DPI');
 
+      const rawFiles = slotImages
+        .map((url) => incomingFiles.find((f) => f.url === url)?.name)
+        .filter((name): name is string => Boolean(name));
+
       const response = await api.post('/photos/print-queue', {
         image: compositeImage,
         copies,
         filters: [`Template:${currentTemplate.name}`],
+        raw_files: rawFiles,
       });
 
       const photo = response.data?.photo;
-      const token = response.data?.share_token || photo?.share_token;
-      const shareUrl = token
-        ? `${window.location.origin}/share/${token}`
-        : window.location.href;
 
       setSavedShareData({
         photoId: photo?.id || Date.now(),
-        shareToken: token || '',
-        shareUrl,
+        driveUrl: response.data?.drive_url || null,
+        sessionName: response.data?.session_name || null,
+        driveError: response.data?.drive_error || null,
         imageUrl: compositeImage,
         copies,
       });
       setDriveOverrideUrl('');
+      fetchDriveStatus();
     } catch (error) {
       console.error('Gagal mengirim ke antrean printer', error);
       const fallbackImage = await generateFinalImage();
@@ -257,7 +290,7 @@ const Photobooth = () => {
     } finally {
       setIsProcessing(false);
     }
-  }, [copies, currentTemplate.name, isProcessing, isReadyToPrint, requiredPhotos]);
+  }, [copies, currentTemplate.name, fetchDriveStatus, incomingFiles, isProcessing, isReadyToPrint, requiredPhotos, slotImages]);
 
   const handleReprintLast = async () => {
     if (!confirm('Kirim ulang foto terakhir ke printer?')) return;
@@ -284,7 +317,7 @@ const Photobooth = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handlePrintAndSave, isProcessing, isReadyToPrint, savedShareData]);
 
-  const activeQrUrl = driveOverrideUrl.trim() || savedShareData?.shareUrl || '';
+  const activeQrUrl = driveOverrideUrl.trim() || savedShareData?.driveUrl || '';
   const isLandscape = currentTemplate.orientation === 'landscape';
 
   return (
@@ -310,6 +343,34 @@ const Photobooth = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {driveStatus.connected ? (
+            <span
+              className="px-3 py-2 rounded-xl bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+              title={`Terhubung ke ${driveStatus.email || 'Google Drive'}`}
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              <span>Drive: {driveStatus.next_session}</span>
+            </span>
+          ) : driveStatus.configured ? (
+            <button
+              type="button"
+              onClick={() => window.open('http://127.0.0.1:8000/api/drive/auth', '_blank')}
+              className="btn-tactile px-3.5 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/40 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              title="Login 1 kali dengan akun Google HMTI Fair untuk auto-upload Drive"
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              <span>Hubungkan Google Drive</span>
+            </button>
+          ) : (
+            <span
+              className="px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-slate-400 text-xs font-medium flex items-center gap-1.5"
+              title="Isi GOOGLE_DRIVE_CLIENT_ID & SECRET di backend/.env"
+            >
+              <Cloud className="w-3.5 h-3.5 text-slate-500" />
+              <span>Drive Belum Diatur</span>
+            </span>
+          )}
+
           <button
             type="button"
             onClick={handleClearSession}
@@ -599,19 +660,35 @@ const Photobooth = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
                 <div className="flex flex-col items-center">
-                  <div className="p-3.5 bg-white rounded-2xl shadow-xl border-2 border-amber-400/60">
-                    <QRCodeSVG value={activeQrUrl} size={180} level="H" includeMargin={false} />
-                  </div>
-                  <span className="text-[11px] font-semibold text-amber-300 mt-2.5 flex items-center gap-1">
-                    <QrCode className="w-3.5 h-3.5" />
-                    {driveOverrideUrl.trim() ? 'QR Mengarah ke Google Drive Sesi' : 'Scan dengan Kamera HP'}
-                  </span>
+                  {activeQrUrl ? (
+                    <>
+                      <div className="p-3.5 bg-white rounded-2xl shadow-xl border-2 border-amber-400/60">
+                        <QRCodeSVG value={activeQrUrl} size={180} level="H" includeMargin={false} />
+                      </div>
+                      <span className="text-[11px] font-semibold text-amber-300 mt-2.5 flex items-center gap-1 text-center">
+                        <QrCode className="w-3.5 h-3.5 shrink-0" />
+                        {savedShareData.sessionName && !driveOverrideUrl.trim()
+                          ? `Folder Drive: ${savedShareData.sessionName}`
+                          : 'Scan QR Google Drive'}
+                      </span>
+                    </>
+                  ) : (
+                    <div className="w-48 h-48 rounded-2xl bg-slate-900 border border-dashed border-white/20 flex flex-col items-center justify-center p-4 text-center gap-2">
+                      <Cloud className="w-8 h-8 text-slate-500" />
+                      <span className="text-xs font-semibold text-slate-300">QR Drive Belum Tersedia</span>
+                      <span className="text-[11px] text-slate-400 leading-snug">
+                        {savedShareData.driveError
+                          ? `Upload gagal: ${savedShareData.driveError}`
+                          : 'Hubungkan Google Drive atau tempel link folder Drive di samping.'}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-3.5">
                   <div>
                     <label className="text-xs font-semibold text-slate-300 block mb-1">
-                      Link Google Drive Sesi (Opsional)
+                      Link Google Drive Sesi {savedShareData.driveUrl ? '(Opsional Ganti)' : ''}
                     </label>
                     <input
                       type="url"
@@ -621,33 +698,37 @@ const Photobooth = () => {
                       className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
                     />
                     <p className="text-[10px] text-slate-400 mt-1">
-                      Tempel link folder Drive foto mentah + frame di sini jika ingin QR mengarah ke Drive.
+                      {savedShareData.driveUrl
+                        ? `Otomatis terupload ke ${savedShareData.sessionName} (foto mentah + frame).`
+                        : 'Tempel link folder Drive manual jika belum terhubung ke Google Drive API.'}
                     </p>
                   </div>
 
-                  <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">
-                      Tautan Aktif
-                    </label>
-                    <div className="flex items-center gap-2 bg-slate-900 border border-white/15 rounded-xl p-1.5 pl-3">
-                      <span className="text-xs text-slate-300 truncate select-all">{activeQrUrl}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(activeQrUrl);
-                          setCopied(true);
-                          setTimeout(() => setCopied(false), 2000);
-                        }}
-                        className="btn-tactile px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0"
-                      >
-                        {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                        {copied ? 'Disalin' : 'Salin'}
-                      </button>
+                  {activeQrUrl && (
+                    <div>
+                      <label className="text-xs font-semibold text-slate-300 block mb-1">
+                        Tautan Google Drive Aktif
+                      </label>
+                      <div className="flex items-center gap-2 bg-slate-900 border border-white/15 rounded-xl p-1.5 pl-3">
+                        <span className="text-xs text-slate-300 truncate select-all">{activeQrUrl}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(activeQrUrl);
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 2000);
+                          }}
+                          className="btn-tactile px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0"
+                        >
+                          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copied ? 'Disalin' : 'Salin'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div className="flex flex-col gap-2 pt-1">
-                    {typeof navigator !== 'undefined' && 'share' in navigator && (
+                    {activeQrUrl && typeof navigator !== 'undefined' && 'share' in navigator && (
                       <button
                         type="button"
                         onClick={() =>
@@ -661,14 +742,16 @@ const Photobooth = () => {
                       </button>
                     )}
 
-                    <a
-                      href={activeQrUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 border border-white/10"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> Buka Tautan
-                    </a>
+                    {activeQrUrl && (
+                      <a
+                        href={activeQrUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 border border-white/10"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Buka Folder Drive
+                      </a>
+                    )}
 
                     <button
                       type="button"
