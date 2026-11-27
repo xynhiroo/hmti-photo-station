@@ -134,7 +134,7 @@ const Gallery = () => {
                 alt={`Capture ${photo.id}`} 
                 loading="lazy"
                 onClick={() => setSelectedPhoto(photo)}
-                className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-105"
+                className="w-full h-full object-contain cursor-pointer transition-transform duration-300 group-hover:scale-105"
               />
               
               {/* Overlay actions */}
