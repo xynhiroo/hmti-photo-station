@@ -19,13 +19,14 @@
   - Klik foto masuk ➔ otomatis mengisi slot kosong.
   - Klik foto di dalam frame ➔ hapus/ganti slot tersebut.
   - Tombol **Sesi Baru** (1 klik reset), pilih **1 / 2 Lembar**, **Reprint Terakhir**, serta shortcut **`Ctrl+Enter`** untuk cetak dan **`Esc`** untuk tutup modal.
-- **Modal QR Modular:** Menampilkan QR Code hasil cetak dengan kolom opsional **Link Google Drive Sesi** jika ingin mengarahkan QR langsung ke folder Drive foto mentah + frame.
+- **Google Drive Auto-Upload & QR Code:** Setiap sesi cetak otomatis mengupload foto frame + foto mentahnya ke folder berurutan `HMTI Fair Station/Foto Frame/HMTI_Fair_xxxx`, lalu QR Code langsung mengarah ke folder Google Drive grup tersebut.
+- **Link Foto Bersama Day 1 / Day 2:** Tombol 1-klik **Salin Link Foto Bersama Day X** di top bar operator untuk dibagikan ke grup WA pengunjung yang hanya mengambil soft copy tanpa cetak/frame.
 
 ---
 
 ## 🚀 Cara Menjalankan di Hari Acara
 
-Buka **3 terminal**:
+Buka **3 terminal** (atau **4** jika mengaktifkan auto-sync Foto Bersama):
 
 ### 1. Backend API (Laravel)
 ```bash
